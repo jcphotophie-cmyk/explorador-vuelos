@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Explorador de conexiones</title>
+<style>
+:root{--bg:#f6f5f2;--fg:#1d1d1b;--mut:#6b6a66;--card:#fff;--line:#e2e0da;--acc:#2f6f6a;--bar:#9fc7c2;--warn:#b4531c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#eeede8;--mut:#a09f99;--card:#212120;--line:#343432;--acc:#7cc4bd;--bar:#2f5753;--warn:#e89a6a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161615;--fg:#eeede8;--mut:#a09f99;--card:#212120;--line:#343432;--acc:#7cc4bd;--bar:#2f5753;--warn:#e89a6a;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:1.5rem;margin:0 0 4px}
+p.s{color:var(--mut);margin:0 0 16px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mut);flex:1;min-width:140px}
+select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-top:4px}
+.tabs{display:flex;gap:8px;margin:8px 0 14px}
+.tabs button{flex:1;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.pr{font-weight:700;color:var(--acc);white-space:nowrap}
+.bar{height:8px;background:var(--line);border-radius:4px;margin:8px 0 6px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--bar)}
+.meta{font-size:.85rem;color:var(--mut)}
+.tag{display:inline-block;font-size:.75rem;padding:1px 8px;border-radius:99px;border:1px solid var(--line);margin-right:4px}
+.warn{color:var(--warn)}
+.note{font-size:.82rem;color:var(--mut);border-left:3px solid var(--warn);padding-left:10px;margin-top:20px}
+</style>
+</head>
+<body>
+<main>
+<h1>Explorador de conexiones</h1>
+<p class="s">Elige origen y mes. Verás los destinos mejor conectados por precio y rutas alternativas.</p>
+<div class="row">
+<label>Origen<select id="o"></select></label>
+<label>Mes<select id="m"></select></label>
+<label>Escalas máx.<select id="e"><option value="1">1</option><option value="2">2</option></select></label>
+</div>
+<div class="tabs" role="tablist">
+<button role="tab" id="t1" aria-selected="true">Mejores destinos</button>
+<button role="tab" id="t2" aria-selected="false">Ruta a un destino</button>
+</div>
+<div class="row" id="dwrap" hidden><label>Destino<select id="d"></select></label></div>
+<p class="meta" id="mode">Modo demostración (modelo)</p>
+<div id="out"></div>
+<p class="note"><b>Datos de demostración.</b> Los precios y frecuencias son estimaciones de un modelo (distancia, peso de low-cost en cada aeropuerto y temporada), no precios reales. Con el servidor incluido (server.js) y un token de Travelpayouts, la página usa precios reales en lugar del modelo.</p>
+</main>
+<script>
+const A=[
+["KEF","Reikiavik","Islandia",63.99,-22.6,1,"n"],["MAD","Madrid","España",40.47,-3.56,3,"c"],["BCN","Barcelona","España",41.3,2.08,3,"s"],
+["GRX","Granada","España",37.19,-3.78,1,"c"],["AGP","Málaga","España",36.67,-4.5,3,"s"],["SVQ","Sevilla","España",37.42,-5.9,2,"c"],
+["PMI","Palma","España",39.55,2.74,3,"s"],["FUE","Fuerteventura","España",28.45,-13.86,2,"s"],["TFS","Tenerife Sur","España",28.04,-16.57,3,"s"],
+["LPA","Gran Canaria","España",27.93,-15.39,3,"s"],["FCO","Roma","Italia",41.8,12.25,3,"c"],["MXP","Milán","Italia",45.63,8.72,3,"c"],
+["NAP","Nápoles","Italia",40.89,14.29,2,"s"],["VCE","Venecia","Italia",45.5,12.35,3,"c"],["LIS","Lisboa","Portugal",38.77,-9.13,3,"c"],
+["OPO","Oporto","Portugal",41.24,-8.68,3,"c"],["CDG","París","Francia",49.0,2.55,2,"c"],["STN","Londres","Reino Unido",51.89,0.26,3,"c"],
+["DUB","Dublín","Irlanda",53.43,-6.27,3,"c"],["AMS","Ámsterdam","Países Bajos",52.31,4.76,2,"c"],["BER","Berlín","Alemania",52.36,13.5,3,"c"],
+["BUD","Budapest","Hungría",47.44,19.26,3,"c"],["PRG","Praga","Chequia",50.1,14.26,2,"c"],["CPH","Copenhague","Dinamarca",55.62,12.65,2,"n"],
+["ATH","Atenas","Grecia",37.94,23.94,2,"s"],["WAW","Varsovia","Polonia",52.17,20.97,2,"c"],["OSL","Oslo","Noruega",60.19,11.1,1,"n"],
+["ARN","Estocolmo","Suecia",59.65,17.92,1,"n"],["HEL","Helsinki","Finlandia",60.32,24.96,1,"n"],["BRU","Bruselas","Bélgica",50.9,4.48,2,"c"],
+["VIE","Viena","Austria",48.11,16.57,2,"c"],["GVA","Ginebra","Suiza",46.24,6.11,2,"c"],["MRS","Marsella","Francia",43.44,5.22,2,"s"],
+["NCE","Niza","Francia",43.66,7.22,2,"s"],["BLQ","Bolonia","Italia",44.53,11.29,3,"c"],["PSA","Pisa","Italia",43.68,10.4,3,"c"],
+["CTA","Catania","Italia",37.47,15.07,3,"s"],["PMO","Palermo","Italia",38.18,13.1,3,"s"],["CAG","Cagliari","Italia",39.25,9.06,3,"s"],
+["RAK","Marrakech","Marruecos",31.61,-8.04,3,"s"],["IBZ","Ibiza","España",38.87,1.37,3,"s"],["ACE","Lanzarote","España",28.95,-13.61,3,"s"],
+["VLC","Valencia","España",39.49,-0.48,3,"c"],["BIO","Bilbao","España",43.3,-2.91,2,"c"],["ALC","Alicante","España",38.28,-0.56,3,"s"],
+["MAN","Mánchester","Reino Unido",53.35,-2.27,3,"c"],["EDI","Edimburgo","Reino Unido",55.95,-3.37,3,"c"],["ZAG","Zagreb","Croacia",45.74,16.07,2,"c"],
+["SPU","Split","Croacia",43.54,16.3,3,"s"],["DBV","Dubrovnik","Croacia",42.56,18.27,2,"s"],["SOF","Sofía","Bulgaria",42.69,23.41,3,"c"],["OTP","Bucarest","Rumanía",44.57,26.09,3,"c"]];
+const M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
+const $=id=>document.getElementById(id), by=c=>A.find(x=>x[0]===c);
+function hs(s){let h=7;for(const ch of s)h=(h*31+ch.charCodeAt(0))%9973;return h/9973}
+function dist(a,b){const r=Math.PI/180,dl=(b[4]-a[4])*r,p=(b[3]-a[3])*r;
+const x=Math.sin(p/2)**2+Math.cos(a[3]*r)*Math.cos(b[3]*r)*Math.sin(dl/2)**2;return 12742*Math.asin(Math.sqrt(x))}
+const key=(a,b)=>[a,b].sort().join("-");
+function seas(t,m){const s=m>=5&&m<=7?1:(m===4||m===8)?.5:0;return t==="s"?.85+.65*s:t==="n"?.9+.4*s:1+.1*s}
+const DC=new Map();function directo(a,b){const k=a+b;if(!DC.has(k))DC.set(k,directo0(a,b));return DC.get(k)}
+function directo0(a,b){if(a===b)return false;const x=by(a),y=by(b);if(x[5]<1||y[5]<1)return false;
+return dist(x,y)<3700&&(x[5]+y[5]>=3)&&hs(key(a,b))>.3}
+function precio(a,b,m){const x=by(a),y=by(b),d=dist(x,y);
+return Math.round((18+d*.05)/(1+.12*(x[5]+y[5]))*Math.max(seas(x[6],m),seas(y[6],m))*(.85+.3*hs(key(a,b)+m)))}
+function frec(a,b){const x=by(a),y=by(b);return Math.max(1,Math.round((x[5]+y[5])*2.2*(.6+hs(key(b,a)))))}
+function mk(v,m){const legs=v.slice(1).map((c,i)=>precio(v[i],c,m)),tot=legs.reduce((a,b)=>a+b,0),st=v.length-2,
+des=st>0&&Math.max(...legs)/Math.min(...legs)>2.2;return{v,legs,tot,des,sc:tot+25*st+(des?30:0)}}
+function rutas(o,d,m,mx){const r=[],ids=A.map(x=>x[0]);
+if(directo(o,d))r.push(mk([o,d],m));
+for(const v of ids){if(v===o||v===d||!directo(o,v))continue;
+if(directo(v,d))r.push(mk([o,v,d],m));
+if(mx>=2)for(const w of ids){if(w===o||w===d||w===v||!directo(v,w)||!directo(w,d))continue;r.push(mk([o,v,w,d],m))}}
+return r.sort((a,b)=>a.sc-b.sc)}
+const API={on:false};
+async function api(p){try{const r=await fetch(p);if(!r.ok)throw 0;return await r.json()}catch(e){return null}}
+function ym(m){const n=new Date(),y=n.getFullYear()+(m<n.getMonth()?1:0);return y+"-"+String(m+1).padStart(2,"0")}
+const nm=c=>by(c)?by(c)[1]:c;
+async function reales(R,m){const set=new Set();R.forEach(r=>r.v.slice(1).forEach((c,i)=>set.add(r.v[i]+">"+c)));const P={};
+await Promise.all([...set].map(async k=>{const[a,b]=k.split(">");const j=await api(`/api/precio?o=${a}&d=${b}&mes=${ym(m)}`);P[k]=j&&j.precio?j.precio:null}));
+return R.map(r=>{const legs=r.v.slice(1).map((c,i)=>P[r.v[i]+">"+c]);if(legs.some(x=>x==null))return null;
+const tot=legs.reduce((a,b)=>a+b,0),st=r.v.length-2,des=st>0&&Math.max(...legs)/Math.min(...legs)>2.2;
+return{...r,legs,tot,des,sc:tot+25*st+(des?30:0)}}).filter(Boolean).sort((a,b)=>a.sc-b.sc)}
+function fmt(r){const n=r.v.map(nm).join(" → ");
+const fr=r.real?(r.air||""):r.v.slice(1).map((c,i)=>frec(r.v[i],c)+"/sem").join(" · ");
+return {n,fr}}
+async function render(){const o=$("o").value,m=+$("m").value,mx=+$("e").value,tab2=$("t2").getAttribute("aria-selected")==="true";
+let h="";
+if(!tab2){
+let L;
+if(API.on){const j=await api(`/api/explorar?o=${o}&mes=${ym(m)}`);
+L=((j&&j.destinos)||[]).slice(0,10).map(x=>({c:x.destino,r:{real:true,v:[o,x.destino],tot:x.precio,tr:x.escalas,air:x.aerolinea||""}}))}
+else L=A.filter(x=>x[0]!==o).map(x=>({c:x[0],r:rutas(o,x[0],m,mx)[0]})).filter(x=>x.r).sort((a,b)=>a.r.tot-b.r.tot).slice(0,10);
+const top=Math.max(1,...L.map(x=>x.r.tot));
+h=L.map((x,i)=>{const dx=by(x.c)||[x.c,x.c,""],f=fmt(x.r),dir=x.r.real?x.r.tr===0:x.r.v.length===2;
+return `<div class="item"><div class="top"><b>${i+1}. ${dx[1]} <span class="meta">${dx[2]}</span></b><span class="pr">${x.r.tot} €</span></div>
+<div class="bar"><i style="width:${Math.round(x.r.tot/top*100)}%"></i></div>
+<div class="meta"><span class="tag">${dir?"Directo":(x.r.real?x.r.tr:x.r.v.length-2)+" esc."}</span>${f.n} · ${f.fr}</div></div>`}).join("")||"<p>Sin resultados.</p>";
+}else{
+const d=$("d").value;
+if(d===o)h="<p>Elige un destino distinto del origen.</p>";else{
+let R=rutas(o,d,m,mx).slice(0,API.on?8:4);if(API.on)R=(await reales(R,m)).slice(0,4);
+h=R.length?R.map((r,i)=>{const f=fmt(r);
+return `<div class="item"><div class="top"><b>${i===0?"Mejor opción":"Alternativa "+i}</b><span class="pr">${r.tot} €</span></div>
+<div class="meta"><span class="tag">${r.v.length===2?"Directo":(r.v.length-2)+(r.v.length===3?" escala":" escalas")}</span>${f.n}</div>
+<div class="meta">Frecuencia: ${f.fr}${r.legs.length>1?" · tramos: "+r.legs.join(" € + ")+" €":""}</div>
+${r.des?'<div class="meta warn">Billete desequilibrado: un tramo cuesta más del doble que el otro.</div>':""}</div>`}).join(""):"<p>No hay ruta con una sola escala en este modelo.</p>"}
+}
+$("out").innerHTML=h}
+$("o").innerHTML=A.map(x=>`<option value="${x[0]}">${x[1]} (${x[0]}) · ${x[2]}</option>`).join("");
+$("d").innerHTML=$("o").innerHTML;$("d").value="FUE";$("o").value="KEF";
+$("m").innerHTML=M.map((n,i)=>`<option value="${i}">${n}</option>`).join("");$("m").value=7;
+["o","m","d","e"].forEach(i=>$(i).addEventListener("change",render));
+function tab(n){$("t1").setAttribute("aria-selected",n===1);$("t2").setAttribute("aria-selected",n===2);$("dwrap").hidden=n===1;render()}
+$("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);render();
+(async()=>{const t=await api("/api/estado");if(t&&t.ok){API.on=true;$("mode").textContent="Precios reales (Travelpayouts)";render()}})();
+</script>
+</body>
+</html>
