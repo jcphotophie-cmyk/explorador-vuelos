@@ -16,7 +16,7 @@ h1{font-size:1.5rem;margin:0 0 4px}
 p.s{color:var(--mut);margin:0 0 16px}
 .row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 label{display:flex;flex-direction:column;font-size:.85rem;color:var(--mut);flex:1;min-width:140px}
-select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-top:4px}
+select,input[type=date]{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-top:4px}
 .tabs{display:flex;gap:8px;margin:8px 0 14px}
 .tabs button{flex:1;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
@@ -39,6 +39,9 @@ select{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line)
 <label>Origen<select id="o"></select></label>
 <label>Mes<select id="m"></select></label>
 <label>Escalas máx.<select id="e"><option value="1">1</option><option value="2">2</option></select></label>
+<label>Día (opcional)<input type="date" id="f"></label>
+<label>Prioridad<select id="p"><option value="eq">Equilibrada (precio + tiempo)</option><option value="pr">Más barata</option><option value="ti">Más rápida</option></select></label>
+<label>Tu hora vale<select id="v"><option value="10">10 €/h</option><option value="20" selected>20 €/h</option><option value="40">40 €/h</option><option value="80">80 €/h</option></select></label>
 </div>
 <div class="tabs" role="tablist">
 <button role="tab" id="t1" aria-selected="true">Mejores destinos</button>
@@ -95,7 +98,31 @@ function ym(m){const n=new Date(),y=n.getFullYear()+(m<n.getMonth()?1:0);return 
 const CN={MIL:"Milán",PAR:"París",LON:"Londres",ROM:"Roma",STO:"Estocolmo",NYC:"Nueva York",WAS:"Washington",CHI:"Chicago",MOW:"Moscú",GDN:"Gdansk",KRK:"Cracovia",TLL:"Tallin",RIX:"Riga",VNO:"Vilna",BGO:"Bergen",TRD:"Trondheim",SVG:"Stavanger",GOT:"Gotemburgo",BLL:"Billund",AAR:"Aarhus",EIN:"Eindhoven",HAM:"Hamburgo",MUC:"Múnich",FRA:"Fráncfort",DUS:"Düsseldorf",ZRH:"Zúrich",BOS:"Boston",YTO:"Toronto",YMQ:"Montreal",AKL:"Auckland",TFS:"Tenerife",DUB:"Dublín",LUX:"Luxemburgo",BRS:"Bristol",BHX:"Birmingham",GLA:"Glasgow",CPH:"Copenhague",KUN:"Kaunas",TRN:"Turín",BRI:"Bari",BDS:"Brindisi",SKG:"Tesalónica",HER:"Heraklión",RHO:"Rodas",IST:"Estambul",TLS:"Toulouse",BOD:"Burdeos",NTE:"Nantes",LYS:"Lyon"};
 const AL={FR:"Ryanair",VY:"Vueling",U2:"easyJet",EC:"easyJet",W4:"Wizz Air",W6:"Wizz Air",W9:"Wizz Air",DY:"Norwegian",D8:"Norwegian",AY:"Finnair",IB:"Iberia",I2:"Iberia Express",UX:"Air Europa",TP:"TAP",FI:"Icelandair",SK:"SAS",LH:"Lufthansa",AF:"Air France",KL:"KLM",BA:"British Airways",TO:"Transavia",HV:"Transavia",PC:"Pegasus",TK:"Turkish",LS:"Jet2",EW:"Eurowings",V7:"Volotea",BT:"airBaltic",LO:"LOT",OS:"Austrian",LX:"Swiss",SN:"Brussels Airlines",AZ:"ITA Airways",EI:"Aer Lingus",DE:"Condor",NT:"Binter",OG:"PLAY"};
 const nm=c=>by(c)?by(c)[1]:(CN[c]||c);
-async function rutaReal(o,d,m){const j=await api(`/api/ruta?o=${o}&d=${d}&mes=${ym(m)}`);
+function lugarUI(id){const lab=$(id).parentElement,i=document.createElement("input"),l=document.createElement("div");
+i.placeholder="Buscar otro aeropuerto o ciudad…";i.style.cssText="font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--fg);margin-top:6px";
+lab.append(i,l);let t;
+i.oninput=()=>{clearTimeout(t);t=setTimeout(async()=>{const q=i.value.trim();if(q.length<2){l.textContent="";return}
+const j=await api("/api/lugares?q="+encodeURIComponent(q));l.textContent="";
+((j&&j.lugares)||[]).forEach(x=>{const b=document.createElement("button");b.textContent=x.n+" ("+x.c+")"+(x.p?" · "+x.p:"");
+b.style.cssText="display:block;width:100%;text-align:left;font:inherit;padding:8px;margin-top:4px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--fg);cursor:pointer";
+b.onclick=()=>{let op=[...$(id).options].find(z=>z.value===x.c);if(!op){op=new Option(x.n+" ("+x.c+")",x.c);$(id).add(op)}CN[x.c]=x.n;$(id).value=x.c;l.textContent="";i.value="";render()};l.append(b)})},250)}}
+const hm=min=>min==null?"—":Math.floor(min/60)+" h "+String(Math.round(min%60)).padStart(2,"0")+" min";
+const hh=s=>s?s.slice(11,16):"";
+function per(m){const f=$("f").value;return f?f.slice(0,7):ym(m)}
+function metrica(pr,min){const v=+$("v").value,p=$("p").value;return p==="pr"?pr:p==="ti"?min:pr+v*min/60}
+async function rutaReal(o,d,m){const f=$("f").value,j=await api(`/api/ruta?o=${o}&d=${d}&mes=${per(m)}${f?"&dia="+f:""}`);
+if(!j||!j.rutas)return "<p>No se pudo consultar la API. Inténtalo de nuevo.</p>";
+const R=j.rutas.slice().sort((a,b)=>metrica(a.total,a.minutos||600)-metrica(b.total,b.minutos||600)).slice(0,6);
+if(!R.length)return f?"<p>No hay combinaciones con buena espera ese día en los datos. Prueba otro día o quita el día.</p>":"<p>No hay datos de precios para esa ruta este mes. Prueba otro mes o destino.</p>";
+return R.map((r,i)=>{const n=[r.tramos[0].de,...r.tramos.map(t=>t.a)].map(nm).join(" → "),
+e=r.tramos.length-1+r.tramos.reduce((s,t)=>s+(t.escalas||0),0);
+const ls=r.tramos.map(t=>`<div class="meta">${t.sale?hh(t.sale)+" · ":""}${nm(t.de)} → ${nm(t.a)} · <b>${AL[t.aerolinea]||t.aerolinea||"—"}</b> · ${t.duracion?hm(t.duracion)+" · ":""}${t.precio} €</div>`).join("");
+let w="";if(r.tramos.length>1){if(r.esperaMin!=null)w=`<div class="meta ${r.esperaMin<75||r.esperaMin>360?"warn":""}">Espera en ${nm(r.tramos[0].a)}: ${hm(r.esperaMin)}${r.esperaMin<75?" (conexión justa)":r.esperaMin>360?" (espera larga)":""}</div>`;else w='<div class="meta">Elige un día para ver la espera real (aquí se supone 3 h).</div>'}
+return `<div class="item"><div class="top"><b>${i===0?"Mejor opción":"Alternativa "+i}</b><span class="pr">${r.total} € · ${hm(r.minutos)}${r.estimado?"*":""}</span></div>
+<div class="meta"><span class="tag">${e===0?"Directo":e+(e===1?" escala":" escalas")}</span>${n}</div>${ls}${w}
+${r.desequilibrado?'<div class="meta warn">Billete desequilibrado: un tramo cuesta más del doble que el otro.</div>':""}
+${r.tramos.length>1?'<div class="meta warn">Son billetes separados: sin protección si pierdes la conexión.</div>':""}</div>`}).join("")}
+async function rutaReal0(o,d,m){const j=await api(`/api/ruta?o=${o}&d=${d}&mes=${ym(m)}`);
 if(!j||!j.rutas)return "<p>No se pudo consultar la API. Inténtalo de nuevo.</p>";
 if(!j.rutas.length)return "<p>No hay datos de precios para esa ruta este mes. Prueba otro mes o destino.</p>";
 return j.rutas.map((r,i)=>{const n=[r.tramos[0].de,...r.tramos.map(t=>t.a)].map(nm).join(" → ");
@@ -111,14 +138,14 @@ return R.map(r=>{const legs=r.v.slice(1).map((c,i)=>P[r.v[i]+">"+c]);if(legs.som
 const tot=legs.reduce((a,b)=>a+b,0),st=r.v.length-2,des=st>0&&Math.max(...legs)/Math.min(...legs)>2.2;
 return{...r,legs,tot,des,sc:tot+25*st+(des?30:0)}}).filter(Boolean).sort((a,b)=>a.sc-b.sc)}
 function fmt(r){const n=r.v.map(nm).join(" → ");
-const fr=r.real?(AL[r.air]||r.air||""):r.v.slice(1).map((c,i)=>frec(r.v[i],c)+"/sem").join(" · ");
+const fr=r.real?((AL[r.air]||r.air||"")+(r.dur?" · "+hm(r.dur):"")):r.v.slice(1).map((c,i)=>frec(r.v[i],c)+"/sem").join(" · ");
 return {n,fr}}
 async function render(){const o=$("o").value,m=+$("m").value,mx=+$("e").value,tab2=$("t2").getAttribute("aria-selected")==="true";
 let h="";
 if(!tab2){
 let L;
-if(API.on){const j=await api(`/api/explorar?o=${o}&mes=${ym(m)}`);
-L=((j&&j.destinos)||[]).slice(0,10).map(x=>({c:x.destino,r:{real:true,v:[o,x.destino],tot:x.precio,tr:x.escalas,air:x.aerolinea||""}}))}
+if(API.on){const j=await api(`/api/explorar?o=${o}&mes=${per(m)}`);
+L=((j&&j.destinos)||[]).map(x=>({c:x.destino,r:{real:true,v:[o,x.destino],tot:x.precio,tr:x.escalas,air:x.aerolinea||"",dur:x.duracion}})).sort((a,b)=>metrica(a.r.tot,a.r.dur||600)-metrica(b.r.tot,b.r.dur||600)).slice(0,10)}
 else L=A.filter(x=>x[0]!==o).map(x=>({c:x[0],r:rutas(o,x[0],m,mx)[0]})).filter(x=>x.r).sort((a,b)=>a.r.tot-b.r.tot).slice(0,10);
 const top=Math.max(1,...L.map(x=>x.r.tot));
 h=L.map((x,i)=>{const dx=by(x.c)||[x.c,CN[x.c]||x.c,""],f=fmt(x.r),dir=x.r.real?x.r.tr===0:x.r.v.length===2;
@@ -139,10 +166,10 @@ $("out").innerHTML=h}
 $("o").innerHTML=A.map(x=>`<option value="${x[0]}">${x[1]} (${x[0]}) · ${x[2]}</option>`).join("");
 $("d").innerHTML=$("o").innerHTML;$("d").value="FUE";$("o").value="KEF";
 $("m").innerHTML=M.map((n,i)=>`<option value="${i}">${n}</option>`).join("");$("m").value=7;
-["o","m","d","e"].forEach(i=>$(i).addEventListener("change",render));
+["o","m","d","e","f","p","v"].forEach(i=>$(i).addEventListener("change",render));
 function tab(n){$("t1").setAttribute("aria-selected",n===1);$("t2").setAttribute("aria-selected",n===2);$("dwrap").hidden=n===1;render()}
 $("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);render();
-(async()=>{const t=await api("/api/estado");if(t&&t.ok){API.on=true;$("mode").textContent="Precios reales (Travelpayouts) · rutas de hasta 1 escala";document.querySelector(".note").hidden=true;render()}})();
+(async()=>{const t=await api("/api/estado");if(t&&t.ok){API.on=true;$("mode").textContent="Precios reales (Travelpayouts) · rutas de hasta 1 escala";document.querySelector(".note").hidden=true;lugarUI("o");lugarUI("d");api("/api/diccionario").then(j=>{if(j){Object.assign(CN,j.p);Object.assign(AL,j.l);render()}});render()}})();
 </script>
 </body>
 </html>
