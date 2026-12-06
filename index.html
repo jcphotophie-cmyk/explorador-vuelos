@@ -9,6 +9,7 @@
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#161615;--fg:#eeede8;--mut:#a09f99;--card:#212120;--line:#343432;--acc:#7cc4bd;--bar:#2f5753;--warn:#e89a6a;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#161615;--fg:#eeede8;--mut:#a09f99;--card:#212120;--line:#343432;--acc:#7cc4bd;--bar:#2f5753;--warn:#e89a6a;color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
 main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
 h1{font-size:1.5rem;margin:0 0 4px}
@@ -91,14 +92,16 @@ return r.sort((a,b)=>a.sc-b.sc)}
 const API={on:false};
 async function api(p){try{const r=await fetch(p);if(!r.ok)throw 0;return await r.json()}catch(e){return null}}
 function ym(m){const n=new Date(),y=n.getFullYear()+(m<n.getMonth()?1:0);return y+"-"+String(m+1).padStart(2,"0")}
-const nm=c=>by(c)?by(c)[1]:c;
+const CN={MIL:"Milán",PAR:"París",LON:"Londres",ROM:"Roma",STO:"Estocolmo",NYC:"Nueva York",WAS:"Washington",CHI:"Chicago",MOW:"Moscú",GDN:"Gdansk",KRK:"Cracovia",TLL:"Tallin",RIX:"Riga",VNO:"Vilna",BGO:"Bergen",TRD:"Trondheim",SVG:"Stavanger",GOT:"Gotemburgo",BLL:"Billund",AAR:"Aarhus",EIN:"Eindhoven",HAM:"Hamburgo",MUC:"Múnich",FRA:"Fráncfort",DUS:"Düsseldorf",ZRH:"Zúrich",BOS:"Boston",YTO:"Toronto",YMQ:"Montreal",AKL:"Auckland",TFS:"Tenerife",DUB:"Dublín",LUX:"Luxemburgo",BRS:"Bristol",BHX:"Birmingham",GLA:"Glasgow",CPH:"Copenhague",KUN:"Kaunas",TRN:"Turín",BRI:"Bari",BDS:"Brindisi",SKG:"Tesalónica",HER:"Heraklión",RHO:"Rodas",IST:"Estambul",TLS:"Toulouse",BOD:"Burdeos",NTE:"Nantes",LYS:"Lyon"};
+const AL={FR:"Ryanair",VY:"Vueling",U2:"easyJet",EC:"easyJet",W4:"Wizz Air",W6:"Wizz Air",W9:"Wizz Air",DY:"Norwegian",D8:"Norwegian",AY:"Finnair",IB:"Iberia",I2:"Iberia Express",UX:"Air Europa",TP:"TAP",FI:"Icelandair",SK:"SAS",LH:"Lufthansa",AF:"Air France",KL:"KLM",BA:"British Airways",TO:"Transavia",HV:"Transavia",PC:"Pegasus",TK:"Turkish",LS:"Jet2",EW:"Eurowings",V7:"Volotea",BT:"airBaltic",LO:"LOT",OS:"Austrian",LX:"Swiss",SN:"Brussels Airlines",AZ:"ITA Airways",EI:"Aer Lingus",DE:"Condor",NT:"Binter",OG:"PLAY"};
+const nm=c=>by(c)?by(c)[1]:(CN[c]||c);
 async function reales(R,m){const set=new Set();R.forEach(r=>r.v.slice(1).forEach((c,i)=>set.add(r.v[i]+">"+c)));const P={};
 await Promise.all([...set].map(async k=>{const[a,b]=k.split(">");const j=await api(`/api/precio?o=${a}&d=${b}&mes=${ym(m)}`);P[k]=j&&j.precio?j.precio:null}));
 return R.map(r=>{const legs=r.v.slice(1).map((c,i)=>P[r.v[i]+">"+c]);if(legs.some(x=>x==null))return null;
 const tot=legs.reduce((a,b)=>a+b,0),st=r.v.length-2,des=st>0&&Math.max(...legs)/Math.min(...legs)>2.2;
 return{...r,legs,tot,des,sc:tot+25*st+(des?30:0)}}).filter(Boolean).sort((a,b)=>a.sc-b.sc)}
 function fmt(r){const n=r.v.map(nm).join(" → ");
-const fr=r.real?(r.air||""):r.v.slice(1).map((c,i)=>frec(r.v[i],c)+"/sem").join(" · ");
+const fr=r.real?(AL[r.air]||r.air||""):r.v.slice(1).map((c,i)=>frec(r.v[i],c)+"/sem").join(" · ");
 return {n,fr}}
 async function render(){const o=$("o").value,m=+$("m").value,mx=+$("e").value,tab2=$("t2").getAttribute("aria-selected")==="true";
 let h="";
@@ -108,7 +111,7 @@ if(API.on){const j=await api(`/api/explorar?o=${o}&mes=${ym(m)}`);
 L=((j&&j.destinos)||[]).slice(0,10).map(x=>({c:x.destino,r:{real:true,v:[o,x.destino],tot:x.precio,tr:x.escalas,air:x.aerolinea||""}}))}
 else L=A.filter(x=>x[0]!==o).map(x=>({c:x[0],r:rutas(o,x[0],m,mx)[0]})).filter(x=>x.r).sort((a,b)=>a.r.tot-b.r.tot).slice(0,10);
 const top=Math.max(1,...L.map(x=>x.r.tot));
-h=L.map((x,i)=>{const dx=by(x.c)||[x.c,x.c,""],f=fmt(x.r),dir=x.r.real?x.r.tr===0:x.r.v.length===2;
+h=L.map((x,i)=>{const dx=by(x.c)||[x.c,CN[x.c]||x.c,""],f=fmt(x.r),dir=x.r.real?x.r.tr===0:x.r.v.length===2;
 return `<div class="item"><div class="top"><b>${i+1}. ${dx[1]} <span class="meta">${dx[2]}</span></b><span class="pr">${x.r.tot} €</span></div>
 <div class="bar"><i style="width:${Math.round(x.r.tot/top*100)}%"></i></div>
 <div class="meta"><span class="tag">${dir?"Directo":(x.r.real?x.r.tr:x.r.v.length-2)+" esc."}</span>${f.n} · ${f.fr}</div></div>`}).join("")||"<p>Sin resultados.</p>";
