@@ -26,6 +26,8 @@ async function tp(params) {
 
 const ok = /^[A-Z]{3}$/, okMes = /^\d{4}-\d{2}$/;
 
+const leg = (de, a, x) => ({ de, a, precio: x.price, escalas: x.transfers || 0, aerolinea: x.airline || "" });
+
 async function route(u) {
   const p = u.searchParams;
   if (u.pathname === "/api/estado") return { ok: !!TOKEN };
@@ -43,6 +45,36 @@ async function route(u) {
     return {
       destinos: xs.map(x => ({ destino: x.destination, precio: x.price, escalas: x.transfers, aerolinea: x.airline })),
     };
+  }
+  if (u.pathname === "/api/ruta") {
+    // Directo (o con las escalas que dé la API) + combinaciones de 2 vuelos directos pasando por un hub.
+    const d = p.get("d");
+    if (!ok.test(d || "") || d === o) throw new Error("Destino no válido");
+    const [dir, hubs] = await Promise.all([
+      tp({ origin: o, destination: d, departure_at: mes, limit: "1" }),
+      tp({ origin: o, departure_at: mes, unique: "true", direct: "true", limit: "30" }),
+    ]);
+    const hs = hubs.filter(h => h.destination !== d).slice(0, 12);
+    const segundos = await Promise.all(
+      hs.map(h => tp({ origin: h.destination, destination: d, departure_at: mes, direct: "true", limit: "1" }).catch(() => []))
+    );
+    const rutas = [];
+    if (dir[0]) {
+      const x = dir[0];
+      rutas.push({ tramos: [leg(o, d, x)], total: x.price, score: x.price + 25 * (x.transfers || 0) });
+    }
+    hs.forEach((h, i) => {
+      const y = segundos[i][0];
+      if (!y) return;
+      const total = h.price + y.price;
+      const des = Math.max(h.price, y.price) / Math.min(h.price, y.price) > 2.2;
+      rutas.push({
+        tramos: [leg(o, h.destination, h), leg(h.destination, d, y)],
+        total, desequilibrado: des, score: total + 25 + (des ? 30 : 0),
+      });
+    });
+    rutas.sort((a, b) => a.score - b.score);
+    return { rutas: rutas.slice(0, 6) };
   }
   return null;
 }

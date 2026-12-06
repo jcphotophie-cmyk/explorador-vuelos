@@ -95,6 +95,16 @@ function ym(m){const n=new Date(),y=n.getFullYear()+(m<n.getMonth()?1:0);return 
 const CN={MIL:"Milán",PAR:"París",LON:"Londres",ROM:"Roma",STO:"Estocolmo",NYC:"Nueva York",WAS:"Washington",CHI:"Chicago",MOW:"Moscú",GDN:"Gdansk",KRK:"Cracovia",TLL:"Tallin",RIX:"Riga",VNO:"Vilna",BGO:"Bergen",TRD:"Trondheim",SVG:"Stavanger",GOT:"Gotemburgo",BLL:"Billund",AAR:"Aarhus",EIN:"Eindhoven",HAM:"Hamburgo",MUC:"Múnich",FRA:"Fráncfort",DUS:"Düsseldorf",ZRH:"Zúrich",BOS:"Boston",YTO:"Toronto",YMQ:"Montreal",AKL:"Auckland",TFS:"Tenerife",DUB:"Dublín",LUX:"Luxemburgo",BRS:"Bristol",BHX:"Birmingham",GLA:"Glasgow",CPH:"Copenhague",KUN:"Kaunas",TRN:"Turín",BRI:"Bari",BDS:"Brindisi",SKG:"Tesalónica",HER:"Heraklión",RHO:"Rodas",IST:"Estambul",TLS:"Toulouse",BOD:"Burdeos",NTE:"Nantes",LYS:"Lyon"};
 const AL={FR:"Ryanair",VY:"Vueling",U2:"easyJet",EC:"easyJet",W4:"Wizz Air",W6:"Wizz Air",W9:"Wizz Air",DY:"Norwegian",D8:"Norwegian",AY:"Finnair",IB:"Iberia",I2:"Iberia Express",UX:"Air Europa",TP:"TAP",FI:"Icelandair",SK:"SAS",LH:"Lufthansa",AF:"Air France",KL:"KLM",BA:"British Airways",TO:"Transavia",HV:"Transavia",PC:"Pegasus",TK:"Turkish",LS:"Jet2",EW:"Eurowings",V7:"Volotea",BT:"airBaltic",LO:"LOT",OS:"Austrian",LX:"Swiss",SN:"Brussels Airlines",AZ:"ITA Airways",EI:"Aer Lingus",DE:"Condor",NT:"Binter",OG:"PLAY"};
 const nm=c=>by(c)?by(c)[1]:(CN[c]||c);
+async function rutaReal(o,d,m){const j=await api(`/api/ruta?o=${o}&d=${d}&mes=${ym(m)}`);
+if(!j||!j.rutas)return "<p>No se pudo consultar la API. Inténtalo de nuevo.</p>";
+if(!j.rutas.length)return "<p>No hay datos de precios para esa ruta este mes. Prueba otro mes o destino.</p>";
+return j.rutas.map((r,i)=>{const n=[r.tramos[0].de,...r.tramos.map(t=>t.a)].map(nm).join(" → ");
+const e=r.tramos.length-1+r.tramos.reduce((s,t)=>s+(t.escalas||0),0);
+const ls=r.tramos.map(t=>`<div class="meta">${nm(t.de)} → ${nm(t.a)} · <b>${AL[t.aerolinea]||t.aerolinea||"—"}</b> · ${t.precio} €${t.escalas?" · "+t.escalas+" esc.":" · directo"}</div>`).join("");
+return `<div class="item"><div class="top"><b>${i===0?"Mejor opción":"Alternativa "+i}</b><span class="pr">${r.total} €</span></div>
+<div class="meta"><span class="tag">${e===0?"Directo":e+(e===1?" escala":" escalas")}</span>${n}</div>${ls}
+${r.desequilibrado?'<div class="meta warn">Billete desequilibrado: un tramo cuesta más del doble que el otro.</div>':""}
+${r.tramos.length>1?'<div class="meta warn">Son billetes separados: sin protección si pierdes la conexión.</div>':""}</div>`}).join("")}
 async function reales(R,m){const set=new Set();R.forEach(r=>r.v.slice(1).forEach((c,i)=>set.add(r.v[i]+">"+c)));const P={};
 await Promise.all([...set].map(async k=>{const[a,b]=k.split(">");const j=await api(`/api/precio?o=${a}&d=${b}&mes=${ym(m)}`);P[k]=j&&j.precio?j.precio:null}));
 return R.map(r=>{const legs=r.v.slice(1).map((c,i)=>P[r.v[i]+">"+c]);if(legs.some(x=>x==null))return null;
@@ -118,12 +128,12 @@ return `<div class="item"><div class="top"><b>${i+1}. ${dx[1]} <span class="meta
 }else{
 const d=$("d").value;
 if(d===o)h="<p>Elige un destino distinto del origen.</p>";else{
-let R=rutas(o,d,m,mx).slice(0,API.on?8:4);if(API.on)R=(await reales(R,m)).slice(0,4);
+if(API.on){h=await rutaReal(o,d,m)}else{let R=rutas(o,d,m,mx).slice(0,4);
 h=R.length?R.map((r,i)=>{const f=fmt(r);
 return `<div class="item"><div class="top"><b>${i===0?"Mejor opción":"Alternativa "+i}</b><span class="pr">${r.tot} €</span></div>
 <div class="meta"><span class="tag">${r.v.length===2?"Directo":(r.v.length-2)+(r.v.length===3?" escala":" escalas")}</span>${f.n}</div>
 <div class="meta">Frecuencia: ${f.fr}${r.legs.length>1?" · tramos: "+r.legs.join(" € + ")+" €":""}</div>
-${r.des?'<div class="meta warn">Billete desequilibrado: un tramo cuesta más del doble que el otro.</div>':""}</div>`}).join(""):"<p>No hay ruta con una sola escala en este modelo.</p>"}
+${r.des?'<div class="meta warn">Billete desequilibrado: un tramo cuesta más del doble que el otro.</div>':""}</div>`}).join(""):"<p>No hay ruta con una sola escala en este modelo.</p>"}}
 }
 $("out").innerHTML=h}
 $("o").innerHTML=A.map(x=>`<option value="${x[0]}">${x[1]} (${x[0]}) · ${x[2]}</option>`).join("");
@@ -132,7 +142,7 @@ $("m").innerHTML=M.map((n,i)=>`<option value="${i}">${n}</option>`).join("");$("
 ["o","m","d","e"].forEach(i=>$(i).addEventListener("change",render));
 function tab(n){$("t1").setAttribute("aria-selected",n===1);$("t2").setAttribute("aria-selected",n===2);$("dwrap").hidden=n===1;render()}
 $("t1").onclick=()=>tab(1);$("t2").onclick=()=>tab(2);render();
-(async()=>{const t=await api("/api/estado");if(t&&t.ok){API.on=true;$("mode").textContent="Precios reales (Travelpayouts)";render()}})();
+(async()=>{const t=await api("/api/estado");if(t&&t.ok){API.on=true;$("mode").textContent="Precios reales (Travelpayouts) · rutas de hasta 1 escala";document.querySelector(".note").hidden=true;render()}})();
 </script>
 </body>
 </html>
