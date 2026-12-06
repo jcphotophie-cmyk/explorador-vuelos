@@ -33,22 +33,28 @@ async function jget(url) { const r = await fetch(url); if (!r.ok) throw new Erro
 async function diccionario() {
   if (DIC) return DIC;
   const [ap, ci, al] = await Promise.all([jget(DATA + "es/airports.json"), jget(DATA + "es/cities.json"), jget(DATA + "en/airlines.json")]);
-  const p = {}, l = {}, lugares = [];
+  const p = {}, l = {}, lugares = [], geo = {}, aps = [];
   const ciudad = {};
-  for (const c of ci) { const n = (c.name_translations && c.name_translations.es) || c.name; if (!n) continue; ciudad[c.code] = n; p[c.code] = n; lugares.push({ c: c.code, n, p: c.country_code, t: "city" }); }
+  for (const c of ci) { const n = (c.name_translations && c.name_translations.es) || c.name; if (!n) continue; ciudad[c.code] = n; p[c.code] = n; if (c.coordinates && c.coordinates.lat != null) geo[c.code] = { la: c.coordinates.lat, lo: c.coordinates.lon }; lugares.push({ c: c.code, n, p: c.country_code, t: "city" }); }
   for (const a of ap) {
     if (a.flightable === false) continue;
     const an = (a.name_translations && a.name_translations.es) || a.name, cn = ciudad[a.city_code];
     const n = cn && an && norm(an) !== norm(cn) ? cn + " (" + an + ")" : cn || an;
     if (!n) continue;
+    if (a.coordinates && a.coordinates.lat != null) { geo[a.code] = { la: a.coordinates.lat, lo: a.coordinates.lon }; aps.push({ c: a.code, n, la: a.coordinates.lat, lo: a.coordinates.lon }); }
     if (ciudad[a.code]) continue;
     p[a.code] = n;
     lugares.push({ c: a.code, n, p: a.country_code, t: "airport" });
   }
   for (const a of al) if (a.code && a.name) l[a.code] = a.name;
   for (const x of lugares) x.k = norm(x.n);
-  DIC = { p, l, lugares };
+  DIC = { p, l, lugares, geo, aps };
   return DIC;
+}
+function km(a, b) {
+  const r = Math.PI / 180, dl = (b.lo - a.lo) * r, dp = (b.la - a.la) * r;
+  const x = Math.sin(dp / 2) ** 2 + Math.cos(a.la * r) * Math.cos(b.la * r) * Math.sin(dl / 2) ** 2;
+  return 12742 * Math.asin(Math.sqrt(x));
 }
 function buscar(d, q) {
   const Q = norm(q), U = q.trim().toUpperCase();
@@ -70,6 +76,11 @@ async function route(u) {
   if (!TOKEN) throw new Error("Falta TP_TOKEN");
   if (u.pathname === "/api/diccionario") { const d = await diccionario(); return { p: d.p, l: d.l }; }
   if (u.pathname === "/api/lugares") { const q = (p.get("q") || "").trim(); return { lugares: q.length < 2 ? [] : buscar(await diccionario(), q) }; }
+  if (u.pathname === "/api/cercanos") {
+    const c = p.get("c") || "", d = await diccionario(), g = d.geo[c];
+    if (!g) return { cercanos: [] };
+    return { cercanos: d.aps.filter(a => a.c !== c).map(a => ({ c: a.c, n: a.n, km: Math.round(km(g, a)) })).filter(a => a.km <= 250).sort((a, b) => a.km - b.km).slice(0, 3) };
+  }
   const o = p.get("o"), mes = p.get("mes");
   if (!ok.test(o || "") || !okMes.test(mes || "")) throw new Error("Parámetros no válidos");
   if (u.pathname === "/api/precio") {
@@ -78,8 +89,20 @@ async function route(u) {
     const [x] = await tp({ origin: o, destination: d, departure_at: mes, limit: "1" });
     return x ? { precio: x.price, escalas: x.transfers, aerolinea: x.airline } : { precio: null };
   }
+  if (u.pathname === "/api/calendario") {
+    const d = p.get("d");
+    if (!ok.test(d || "")) throw new Error("Destino no válido");
+    const xs = await tp({ origin: o, destination: d, departure_at: mes, limit: "100", ...(p.get("directo") === "1" ? { direct: "true" } : {}) });
+    const dias = {};
+    for (const x of xs) {
+      const f = (x.departure_at || "").slice(0, 10);
+      if (f && (!dias[f] || x.price < dias[f].precio)) dias[f] = { f, precio: x.price, aerolinea: x.airline, escalas: x.transfers || 0, duracion: x.duration || null };
+    }
+    return { dias: Object.values(dias).sort((a, b) => (a.f < b.f ? -1 : 1)) };
+  }
   if (u.pathname === "/api/explorar") {
-    const xs = await tp({ origin: o, departure_at: mes, unique: "true", limit: "30" });
+    const dr = p.get("directo") === "1";
+    const xs = await tp({ origin: o, departure_at: mes, unique: "true", limit: dr ? "100" : "30", ...(dr ? { direct: "true" } : {}) });
     return {
       destinos: xs.map(x => ({ destino: x.destination, precio: x.price, escalas: x.transfers, aerolinea: x.airline, duracion: x.duration || null })),
     };
